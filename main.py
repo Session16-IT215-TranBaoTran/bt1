@@ -1,3 +1,65 @@
+Phần 1: Báo cáo lỗi logic
+Lỗi 1: Thêm sinh viên vào lớp không tồn tại
+Dữ liệu test (Request Body):
+
+JSON
+{
+    "student_code": "SV003",
+    "full_name": "Nguyễn Văn C",
+    "class_id": 999
+}
+Kết quả thực tế: Hệ thống vẫn trả về 201 Created và thêm sinh viên thành công với class_id: 999.
+
+Kết quả mong đợi: Hệ thống phải trả về lỗi 404 Not Found với thông báo "Lớp học không tồn tại".
+
+Nguyên nhân lỗi: Thiếu điều kiện kiểm tra biến classroom sau khi tìm kiếm. Nếu classroom là None, code vẫn tiếp tục chạy xuống dưới mà không bị chặn lại.
+
+Đoạn code cần sửa:
+
+Python
+if not classroom:
+    raise HTTPException(
+        status_code=404,
+        detail="Lớp học không tồn tại"
+    )
+Lỗi 2: Sai điều kiện kiểm tra số lượng tối đa của lớp học (Lớp đã đủ vẫn thêm được)
+Dữ liệu test (Request Body): Thêm sinh viên vào lớp có id: 1 (Lớp này đang có 2 sinh viên, max_students là 2):
+
+JSON
+{
+    "student_code": "SV003",
+    "full_name": "Nguyễn Văn C",
+    "class_id": 1
+}
+Kết quả thực tế: Hệ thống vẫn trả về 201 Created và tăng tổng số sinh viên trong lớp lên 3.
+
+Kết quả mong đợi: Hệ thống phải trả về lỗi 400 Bad Request với thông báo "Lớp học đã đủ số lượng".
+
+Nguyên nhân lỗi: Sử dụng sai dấu so sánh toán học: if classroom and len(current_students) > classroom["max_students"]:. Khi số lượng hiện tại bằng số lượng tối đa (2 > 2 là False), điều kiện này bị bỏ qua và vẫn cho phép thêm sinh viên thứ 3 vào lớp.
+
+Đoạn code cần sửa: Thay đổi dấu > thành >=.
+
+Lỗi 3: Kiểm tra trùng mã sinh viên bị sai phạm vi (Chỉ kiểm tra trong cùng một lớp)
+Dữ liệu test (Request Body): Thêm sinh viên có mã trùng với sinh viên lớp khác (ví dụ: tạo sinh viên mới ở lớp id: 2 nhưng dùng lại mã "SV001" của lớp 1):
+
+JSON
+{
+    "student_code": "SV001",
+    "full_name": "Lê Hoàng Long",
+    "class_id": 2
+}
+Kết quả thực tế: Hệ thống trả về 201 Created thành công, dẫn đến việc hệ thống tồn tại 2 sinh viên khác nhau có chung mã "SV001".
+
+Kết quả mong đợi: Hệ thống phải trả về lỗi 409 Conflict với thông báo "Mã sinh viên đã tồn tại".
+
+Nguyên nhân lỗi: Đoạn code kiểm tra trùng lặp đang sử dụng toán tử and bắt trùng cả mã sinh viên VÀ mã lớp: if student["student_code"] == student_data.student_code and student["class_id"] == student_data.class_id. Điều này khiến hệ thống hiểu rằng "chỉ tính là trùng nếu trùng mã sinh viên trong cùng một lớp", vi phạm quy tắc nghiệp vụ là mã sinh viên không được trùng trong toàn hệ thống.
+
+Đoạn code cần sửa: Bỏ điều kiện kiểm tra class_id khi dò mã trùng.
+
+# code đã sửa
+
+
+
 from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel
 
